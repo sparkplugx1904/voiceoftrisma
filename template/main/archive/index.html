@@ -47,10 +47,6 @@
             <p>Koleksi rekaman siaran VOT Radio Denpasar dari Archive.org</p>
 
             <div class="stats-row" style="margin-top: 20px;">
-                <button class="icon-btn glass-panel" id="sortBtn" onclick="toggleSort()"
-                    style="width: auto; padding: 0 20px; border-radius: 20px; font-size: 0.9rem;">
-                    <i class="fa-solid fa-sort"></i> Terbaru
-                </button>
                 <button class="icon-btn glass-panel" id="refreshBtn" onclick="doRefresh()"
                     style="width: auto; padding: 0 20px; border-radius: 20px; font-size: 0.9rem;">
                     <i class="fa-solid fa-rotate-right"></i> Refresh
@@ -65,15 +61,33 @@
         </div>
 
         <div id="countTag" class="count-tag">
-            Menampilkan <span id="countDisplay">—</span> rekaman
+            Menampilkan <span id="countDisplay">—</span> rekaman · <span id="dayCountDisplay">—</span> hari siaran
         </div>
 
-        <!-- The List Grid -->
+        <!-- Calendar View -->
         <div id="listContainer">
-            <div id="list" class="grid-content"></div>
-            <!-- Pagination -->
-            <div class="pagination-wrap" id="pagination"
-                style="display: flex; gap: 10px; justify-content: center; margin-top: 40px; flex-wrap: wrap;"></div>
+            <div class="cal-wrap glass-panel">
+                <div class="cal-header">
+                    <button class="icon-btn cal-nav" onclick="calPrev()" aria-label="Bulan sebelumnya">
+                        <i class="fa-solid fa-chevron-left"></i>
+                    </button>
+                    <div class="cal-title">
+                        <h2 id="calMonthLabel">—</h2>
+                        <p id="calMonthStats" class="cal-stats">Memuat…</p>
+                    </div>
+                    <button class="icon-btn cal-nav" onclick="calNext()" aria-label="Bulan berikutnya">
+                        <i class="fa-solid fa-chevron-right"></i>
+                    </button>
+                </div>
+                <div class="cal-actions">
+                    <button class="cal-today-btn" onclick="calToday()"><i class="fa-solid fa-calendar-day"></i> Hari
+                        ini</button>
+                </div>
+                <div class="cal-weekdays" aria-hidden="true">
+                    <span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span>
+                </div>
+                <div id="calGrid" class="cal-grid" aria-label="Kalender rekaman siaran per tanggal"></div>
+            </div>
         </div>
 
         <!-- Date Popup Overlay -->

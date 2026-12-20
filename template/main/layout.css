@@ -15,6 +15,7 @@
     /* Crimson / Red */
     --accent-hover: #BE123C;
     --accent-glow: rgba(225, 29, 72, 0.4);
+    --primary-color: var(--accent); /* alias untuk komponen lama (archive.js/css) */
 
     --sidebar-width: 280px;
     --header-height: 87.71px;

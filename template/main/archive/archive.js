@@ -1,19 +1,19 @@
 const WORKER_URL = 'https://voiceoftrisma.anandapradnyana68.workers.dev/archive/';
 
 const state = {
-    data: [],
-    page: 1,
-    totalPages: 1,
-    hitsPerPage: 24,
+    allItems: [],
+    calY: null,
+    calM: null,
     query: '',
-    sortDesc: true,
     isSearch: false,
     currentRepoItems: []
 };
 
 const listContainer = document.getElementById('listContainer');
-const listEl = document.getElementById('list');
-const paginationEl = document.getElementById('pagination');
+const calGrid = document.getElementById('calGrid');
+const calMonthLabel = document.getElementById('calMonthLabel');
+const calMonthStats = document.getElementById('calMonthStats');
+const dayCountDisplay = document.getElementById('dayCountDisplay');
 const searchInput = document.getElementById('q');
 const countDisplay = document.getElementById('countDisplay');
 const searchInd = document.getElementById('searchIndicator');
@@ -48,6 +48,26 @@ function formatDate(iso) {
     return `${String(d.getUTCDate()).padStart(2, '0')}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCFullYear()).slice(-2)}`;
 }
 
+const MONTHS_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+
+/* "Hari ini" sebagai tanggal kalender WITA (UTC+8). */
+function witaToday() {
+    const n = new Date(Date.now() + 8 * 3600 * 1000);
+    return { y: n.getUTCFullYear(), m: n.getUTCMonth(), d: n.getUTCDate() };
+}
+
+/* Kunci hari (YYYY-MM-DD) untuk kalender: diambil dari stempel waktu WITA
+   pada identifier siaran; fallback ke publicdate yang dikonversi ke WITA. */
+function dayKeyOf(it) {
+    const m = /^vot-denpasar-(\d{4})(\d{2})(\d{2})-\d+/.exec(it.id || '');
+    if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+    if (it.publicdate) {
+        const n = new Date(new Date(it.publicdate).getTime() + 8 * 3600 * 1000);
+        return `${n.getUTCFullYear()}-${String(n.getUTCMonth() + 1).padStart(2, '0')}-${String(n.getUTCDate()).padStart(2, '0')}`;
+    }
+    return null;
+}
+
 // Escape HTML — semua data dinamis (query pencarian, metadata Archive.org,
 // deskripsi, subtitle) WAJIB lewat sini sebelum masuk innerHTML.
 function escapeHtml(s) {
@@ -64,12 +84,7 @@ function mapHit(h) {
 
 async function loadData() {
     showLoading();
-    const params = new URLSearchParams({
-        page: state.page,
-        hits_per_page: state.hitsPerPage,
-        query: state.query,
-        sort: state.sortDesc ? 'publicdate:desc' : 'publicdate:asc'
-    });
+    const params = new URLSearchParams({ hits_per_page: 'all', sort: 'publicdate:desc' });
 
     try {
         const response = await fetch(`${WORKER_URL}?${params.toString()}`);
@@ -77,96 +92,116 @@ async function loadData() {
 
         const result = await response.json();
 
-        state.data = result.data.map(it => ({
+        state.allItems = (result.data || []).map(it => ({
             id: it.id,
             title: it.title,
             publicdate: it.publicdate,
             date: formatDate(it.publicdate),
-            url: `https://archive.org/details/${it.id}`
+            url: `https://archive.org/details/${it.id}`,
+            dayKey: dayKeyOf(it)
         }));
 
-        state.totalPages = result.total_pages || 1;
+        if (state.calY === null) {
+            const t = witaToday();
+            state.calY = t.y;
+            state.calM = t.m;
+        }
+        if (state.isSearch && state.query) jumpToFirstMatchMonth();
 
         render();
-        renderPagination();
-
-        if (state.data.length === 0 && state.query) {
-            listEl.innerHTML = `<div class="empty-state">Tidak ditemukan hasil untuk "${escapeHtml(state.query)}"</div>`;
-        }
     } catch (e) {
         console.error("Gagal memuat data:", e);
-        listEl.innerHTML = `<div class="empty-state"><i class="fa-solid fa-triangle-exclamation fa-3x empty-icon"></i><br>${escapeHtml(e.message)}</div>`;
+        calGrid.innerHTML = `<div class="empty-state" style="grid-column: 1 / -1;"><i class="fa-solid fa-triangle-exclamation fa-3x empty-icon"></i><br>${escapeHtml(e.message)}</div>`;
     }
 }
 
 async function loadJson() {
     state.isSearch = false;
     state.query = '';
-    state.page = 1;
     searchInd.style.display = 'none';
     await loadData();
 }
 
-async function loadAllForSearch(q) {
+function loadAllForSearch(q) {
     state.query = q.toLowerCase();
     state.isSearch = true;
-    state.page = 1;
 
     searchInd.style.display = 'flex';
     searchQ.innerHTML = `"${escapeHtml(q)}"`;
 
-    await loadData();
-}
-
-function displayPage(page) {
-    state.page = page;
-    loadData();
+    jumpToFirstMatchMonth();
+    render();
 }
 
 function showLoading() {
-    listEl.innerHTML = `<div class="loading-state"><i class="fa-solid fa-circle-notch fa-spin fa-3x loading-icon"></i><br>Memuat arsip...</div>`;
+    calGrid.innerHTML = `<div class="loading-state" style="grid-column: 1 / -1;"><i class="fa-solid fa-circle-notch fa-spin fa-3x loading-icon"></i><br>Memuat arsip...</div>`;
+}
+
+function filteredItems() {
+    if (!state.query) return state.allItems;
+    const q = state.query;
+    return state.allItems.filter(it =>
+        (it.title || '').toLowerCase().includes(q) || (it.id || '').toLowerCase().includes(q));
+}
+
+function jumpToFirstMatchMonth() {
+    const keys = filteredItems().map(it => it.dayKey).filter(Boolean).sort();
+    if (!keys.length) return;
+    const [yy, mm] = keys[0].split('-');
+    state.calY = +yy;
+    state.calM = +mm - 1;
 }
 
 function render() {
-    listEl.innerHTML = '';
-    if (!state.data.length) {
-        listEl.innerHTML = `<div class="empty-state"><i class="fa-solid fa-box-open fa-3x empty-icon"></i><br>Tidak ada rekaman ditemukan.</div>`;
-        countDisplay.textContent = '0';
-        return;
+    const items = filteredItems();
+    const byDay = {};
+    for (const it of items) {
+        if (!it.dayKey) continue;
+        (byDay[it.dayKey] = byDay[it.dayKey] || []).push(it);
     }
 
-    const groups = {}, gDates = {};
-    for (const it of state.data) {
-        if (!groups[it.date]) groups[it.date] = [];
-        groups[it.date].push(it);
-        gDates[it.date] = it.publicdate;
+    countDisplay.textContent = items.length;
+    dayCountDisplay.textContent = Object.keys(byDay).length;
+
+    const y = state.calY, m = state.calM;
+    calMonthLabel.textContent = `${MONTHS_ID[m]} ${y}`;
+
+    let monthDays = 0, monthItems = 0;
+    for (const [k, arr] of Object.entries(byDay)) {
+        const [yy, mm] = k.split('-');
+        if (+yy === y && +mm === m + 1) { monthDays++; monthItems += arr.length; }
+    }
+    calMonthStats.textContent = state.query
+        ? `${monthItems} rekaman cocok pada bulan ini`
+        : `${monthDays} hari siaran · ${monthItems} rekaman`;
+
+    calGrid.innerHTML = '';
+    const firstDow = (new Date(Date.UTC(y, m, 1)).getUTCDay() + 6) % 7;
+    const daysIn = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    const t = witaToday();
+    const todayKey = `${t.y}-${String(t.m + 1).padStart(2, '0')}-${String(t.d).padStart(2, '0')}`;
+
+    for (let i = 0; i < firstDow; i++) {
+        const blank = document.createElement('div');
+        blank.className = 'cal-cell cal-blank';
+        calGrid.appendChild(blank);
     }
 
-    const keys = Object.keys(groups).sort((a, b) => { const da = new Date(gDates[a] || 0), db = new Date(gDates[b] || 0); return state.sortDesc ? db - da : da - db; });
-    countDisplay.innerHTML = `${keys.length} ` + (keys.length === state.hitsPerPage ? "(dari total date)" : "tanggal siaran");
-
-    for (const date of keys) {
-        const items = groups[date].sort((a, b) => state.sortDesc ? (b.id || '').localeCompare(a.id || '') : (a.id || '').localeCompare(b.id || ''));
-
-        const card = document.createElement('div');
-        card.className = 'card glass-panel repo-card';
-        card.innerHTML = `
-        <div class="card-body" style="padding-bottom: 0;">
-            <div class="repo-card-header">
-                <i class="fa-solid fa-book-bookmark"></i>
-                <h3>Arsip ${date}</h3>
-            </div>
-            <p class="repo-card-meta">
-                <i class="fa-solid fa-file-audio"></i> ${items.length} rekaman tersedia
-            </p>
-            <div class="repo-card-tags">
-                ${items.slice(0, 3).map(i => `<span>${escapeHtml(i.id.substring(13, 28))}..</span>`).join('')}
-                ${items.length > 3 ? `<span class="tag-more">+${items.length - 3} lainnya</span>` : ''}
-            </div>
-        </div>
-        `;
-        card.addEventListener('click', () => showDatePopup(date, items));
-        listEl.appendChild(card);
+    for (let d = 1; d <= daysIn; d++) {
+        const key = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const arr = byDay[key];
+        const isFuture = y > t.y || (y === t.y && m > t.m) || (y === t.y && m === t.m && d > t.d);
+        const cell = document.createElement(arr ? 'button' : 'div');
+        cell.className = 'cal-cell' + (arr ? ' has' : '') + (key === todayKey ? ' today' : '') + (isFuture ? ' future' : '');
+        cell.innerHTML = `<span class="cal-daynum">${d}</span>` + (arr ? `<span class="cal-badge">${arr.length}</span>` : '');
+        if (arr) {
+            cell.type = 'button';
+            const label = `${String(d).padStart(2, '0')}-${String(m + 1).padStart(2, '0')}-${String(y).slice(-2)}`;
+            cell.setAttribute('aria-label', `${d} ${MONTHS_ID[m]} ${y}, ${arr.length} rekaman`);
+            const sorted = [...arr].sort((a, b) => a.id.localeCompare(b.id));
+            cell.addEventListener('click', () => showDatePopup(label, sorted));
+        }
+        calGrid.appendChild(cell);
     }
 }
 
@@ -296,21 +331,10 @@ function seekTo(event, seconds, btn) {
     btn.classList.add('active');
 }
 
-// --- Pagination ---
-function renderPagination() {
-    paginationEl.innerHTML = ''; if (state.totalPages <= 1) return;
-    const make = (label, page, disabled, active) => {
-        const b = document.createElement('button');
-        b.className = `glass-panel page-btn ${active ? 'active' : ''}`;
-        b.innerHTML = label; b.disabled = disabled;
-        b.onclick = () => { if (!disabled) { displayPage(page); window.scrollTo({ top: 0, behavior: 'smooth' }); } };
-        return b;
-    };
-    paginationEl.appendChild(make('<i class="fa-solid fa-chevron-left"></i>', state.page - 1, state.page === 1));
-    const s = Math.max(1, state.page - 2), e = Math.min(state.totalPages, state.page + 2);
-    for (let i = s; i <= e; i++) paginationEl.appendChild(make(i, i, false, i === state.page));
-    paginationEl.appendChild(make('<i class="fa-solid fa-chevron-right"></i>', state.page + 1, state.page === state.totalPages));
-}
+// --- Calendar Navigation ---
+function calPrev() { state.calM--; if (state.calM < 0) { state.calM = 11; state.calY--; } render(); }
+function calNext() { state.calM++; if (state.calM > 11) { state.calM = 0; state.calY++; } render(); }
+function calToday() { const t = witaToday(); state.calY = t.y; state.calM = t.m; render(); }
 
 // ---------------------------------------------------------
 // Integrated Audio Player Logic
@@ -503,15 +527,8 @@ function formatTime(secs) {
 volumeSlider.addEventListener('input', (e) => { mainAudio.volume = e.target.value / 100; });
 
 // ---------------------------------------------------------
-// Archive Specific Search & Sort Logic
+// Archive Specific Search Logic
 // ---------------------------------------------------------
-function toggleSort() {
-    state.sortDesc = !state.sortDesc;
-    document.getElementById('sortBtn').innerHTML = state.sortDesc ? '<i class="fa-solid fa-sort"></i> Terbaru' : '<i class="fa-solid fa-sort"></i> Terlama';
-
-    state.page = 1;
-    loadData();
-}
 
 async function doRefresh() {
     const btn = document.getElementById('refreshBtn');
@@ -529,8 +546,7 @@ async function doRefresh() {
 function clearSearch() {
     searchInput.value = ''; searchInd.style.display = 'none';
     state.isSearch = false; state.query = '';
-    state.page = 1;
-    loadData();
+    render();
     const u = new URL(location.href); u.searchParams.delete('title'); history.replaceState({}, '', u.toString());
 }
 
@@ -540,7 +556,6 @@ searchInput.addEventListener('keydown', e => { if (e.key === 'Enter') doSearch()
 
 function doSearch() {
     const q = searchInput.value.trim();
-    listEl.innerHTML = ''; state.page = 1;
     if (q) { loadAllForSearch(q); const u = new URL(location.href); u.searchParams.set('title', q); history.replaceState({}, '', u.toString()); }
     else clearSearch();
 }
@@ -757,7 +772,7 @@ if (initIdentifier) {
             loadAllForSearch(initQ);
         }
     }).catch(e => {
-        listEl.innerHTML = `<div class="empty-state">⚠️<br>${escapeHtml(e.message)}</div>`;
+        calGrid.innerHTML = `<div class="empty-state" style="grid-column: 1 / -1;">⚠️<br>${escapeHtml(e.message)}</div>`;
     });
 }
 

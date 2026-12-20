@@ -203,7 +203,8 @@
 .segment-card {
     background: rgba(0, 0, 0, 0.2);
     border: 1px solid rgba(255, 255, 255, 0.05);
-    border-radius: 12px;
+    /* Sisi kiri rata (tanpa radius) agar menyatu dengan garis aksen .segment-block */
+    border-radius: 0 12px 12px 0;
     padding: 20px;
     transition: transform 0.2s, box-shadow 0.2s;
 }
@@ -292,37 +293,6 @@
     text-align: justify;
 }
 
-/* Pagination Controls */
-.page-btn {
-    width: 40px;
-    height: 40px;
-    border-radius: 8px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border: none;
-    cursor: pointer;
-    transition: opacity 0.2s, background 0.2s, color 0.2s;
-    background: rgba(255, 255, 255, 0.1);
-    color: var(--text-color, var(--text-main, #fff));
-}
-
-body.light-theme .page-btn {
-    color: var(--text-color, var(--text-main, #1a1a2e));
-    background: rgba(0, 0, 0, 0.05);
-}
-
-.page-btn:disabled {
-    opacity: 0.3;
-    cursor: default;
-}
-
-.page-btn.active {
-    background: var(--primary-color);
-    color: white;
-    opacity: 1;
-}
-
 /* Date Popup Overlay */
 .date-popup-overlay {
     display: none;
@@ -391,4 +361,187 @@ body.light-theme .page-btn {
     max-width: 800px;
     backdrop-filter: blur(4px);
     line-height: 1.4;
+}
+
+/* =========================================
+   Calendar View (Arsip per Tanggal)
+   ========================================= */
+.cal-wrap {
+    border-radius: 16px;
+    padding: 20px;
+}
+
+.cal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.cal-title {
+    text-align: center;
+    min-width: 0;
+}
+
+.cal-title h2 {
+    margin: 0;
+    font-size: 1.4rem;
+    color: var(--text-main);
+    white-space: nowrap;
+}
+
+.cal-stats {
+    margin: 4px 0 0;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+}
+
+.cal-nav {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.cal-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 12px;
+}
+
+.cal-today-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 16px;
+    border: 1px solid var(--glass-border);
+    border-radius: 20px;
+    background: var(--glass-bg);
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s;
+}
+
+.cal-today-btn:hover {
+    background: var(--glass-bg-hover);
+    border-color: var(--accent);
+}
+
+.cal-weekdays {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 6px;
+    margin-bottom: 6px;
+}
+
+.cal-weekdays span {
+    text-align: center;
+    font-size: 0.72rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    font-weight: 600;
+}
+
+.cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 6px;
+}
+
+.cal-cell {
+    position: relative;
+    min-height: 64px;
+    border-radius: 10px;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    padding: 6px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-end;
+    color: var(--text-muted);
+    font-family: inherit;
+}
+
+.cal-blank {
+    background: transparent;
+    border-color: transparent;
+}
+
+.cal-cell.has {
+    cursor: pointer;
+    background: color-mix(in srgb, var(--accent) 14%, var(--glass-bg));
+    border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+    color: var(--text-main);
+    transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.cal-cell.has:hover {
+    transform: translateY(-2px);
+    background: color-mix(in srgb, var(--accent) 26%, var(--glass-bg));
+}
+
+.cal-cell.today {
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
+}
+
+.cal-cell.future {
+    opacity: 0.35;
+}
+
+.cal-daynum {
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.cal-badge {
+    position: absolute;
+    left: 6px;
+    bottom: 6px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 10px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 0.72rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 10px var(--accent-glow);
+}
+
+@media (max-width: 600px) {
+    .cal-wrap {
+        padding: 12px;
+    }
+
+    .cal-cell {
+        min-height: 46px;
+        padding: 4px;
+        border-radius: 8px;
+    }
+
+    .cal-daynum {
+        font-size: 0.78rem;
+    }
+
+    .cal-badge {
+        min-width: 16px;
+        height: 16px;
+        font-size: 0.62rem;
+        padding: 0 4px;
+        left: 4px;
+        bottom: 4px;
+    }
+
+    .cal-grid,
+    .cal-weekdays {
+        gap: 4px;
+    }
 }
