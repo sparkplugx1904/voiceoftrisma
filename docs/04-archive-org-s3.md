@@ -47,6 +47,7 @@ Suffix `-0` / `-1` menjamin dua runner yang selesai pada detik yang sama tidak p
 2. Satu job `upload_archive` mengunduh kedua artifact, lalu menjalankan `main/upload_recordings.py` yang mengunggah keduanya ke Archive.org secara serial. Job ini melakukan pre-flight check antrean global Archive.org; jika overload, menunggu hingga batas waktu lalu menyerahkan fallback ke Hugging Face.
 3. Job `transcribe` memakai URL Archive.org jika upload sukses; jika tidak, memakai URL Hugging Face (`records/{identifier}/{filename}`). `transcribe.py --fallback-url` juga mencoba Hugging Face jika unduhan Archive.org gagal di tengah jalan.
 4. Hasil transkripsi & deskripsi dicadangkan ke Hugging Face selalu, dan ke Archive.org hanya jika item Archive.org berhasil dibuat.
+5. **Fallback manual GitHub Actions**: artifact `recording-<engine>`, `vot-transcript-<engine>`, dan `vot-description-<engine>` dipertahankan 30 hari; artifact guard/retranscribe juga 30 hari. Jika unduhan dari Archive.org dan Hugging Face sama-sama gagal, tahap transkripsi otomatis melakukan checkout audio dari artifact `recording-<engine>` di run yang sama, dan pengguna tetap dapat mengunduh artifact tersebut secara manual dari halaman GitHub Actions run.
 
 ### Ekspor ke Lingkungan CI/CD:
 Setelah upload berhasil, `write_env_variables()` menuliskan identifier ke `$GITHUB_ENV` hanya jika nilainya valid (tidak pernah menulis string `"None"`). Metadata utama antar-job memakai `$GITHUB_OUTPUT` dan artifact `recording_metadata.json`:

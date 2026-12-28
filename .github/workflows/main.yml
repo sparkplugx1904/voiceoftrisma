@@ -1,4 +1,4 @@
-name: Record and Transcribe (v1 + v2)
+name: Record and Transcribe
 
 on:
   workflow_dispatch:
@@ -58,14 +58,14 @@ jobs:
           mkdir -p recordings
           python3 -u ${{ matrix.script }} ${{ matrix.args }} --no-upload
 
-      - name: Upload recording artifact (untuk merger runner)
-        if: steps.record.outcome == 'success'
+      - name: Upload recording artifact (merger + fallback checkout dari GitHub Actions)
+        if: always() && !cancelled()
         uses: actions/upload-artifact@v4
         with:
           name: recording-${{ matrix.engine }}
           path: recordings/
-          retention-days: 2
-          if-no-files-found: error
+          retention-days: 30
+          if-no-files-found: ignore
 
       - name: Backup recording to Hugging Face (fallback langsung)
         # Tetap jalan meski upload artifact gagal, asalkan proses rekam sukses.
@@ -151,6 +151,13 @@ jobs:
       - name: Setup transcription environment
         run: python main/setup.py transcript
 
+      - name: Download recording artifact (fallback checkout dari GitHub Actions)
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: recording-${{ matrix.engine }}
+          path: recordings/
+
       - name: Transcribe audio
         id: transcribe
         env:
@@ -158,9 +165,11 @@ jobs:
           ARCHIVE_URL: ${{ matrix.archive_url }}
           HF_URL: ${{ matrix.hf_url }}
           UPLOAD_SUCCESS: ${{ matrix.upload_success }}
+          RECORDING_FILENAME: ${{ matrix.filename }}
         run: |
           set -euo pipefail
           MODEL="${WHISPER_MODEL:-large-v3-turbo}"
+          LOCAL_AUDIO="recordings/${RECORDING_FILENAME}"
           if [ "$UPLOAD_SUCCESS" = "true" ] && [ -n "$ARCHIVE_URL" ]; then
             SOURCE_URL="$ARCHIVE_URL"
             echo "[ INFO ] Sumber audio: Archive.org ($SOURCE_URL)"
@@ -169,7 +178,16 @@ jobs:
             echo "[ WARN ] Archive.org tidak tersedia; memakai fallback Hugging Face ($SOURCE_URL)"
           fi
           echo "[ INFO ] Transcribing ${{ matrix.item_id }} menggunakan model $MODEL..."
-          python3 -u main/transcribe.py "$SOURCE_URL" "$MODEL" --fallback-url "$HF_URL"
+          if python3 -u main/transcribe.py "$SOURCE_URL" "$MODEL" --fallback-url "$HF_URL"; then
+            exit 0
+          fi
+          if [ -f "$LOCAL_AUDIO" ]; then
+            echo "[WARN] Unduhan Archive.org/Hugging Face gagal; checkout fallback dari artifact GitHub Actions: $LOCAL_AUDIO"
+            python3 -u main/transcribe.py "$LOCAL_AUDIO" "$MODEL"
+          else
+            echo "[ERROR] Semua sumber audio gagal dan artifact GitHub Actions tidak tersedia."
+            exit 1
+          fi
 
       - name: Upload transcript artifact
         if: always() && steps.transcribe.outcome == 'success'
@@ -178,6 +196,7 @@ jobs:
           name: vot-transcript-${{ matrix.engine }}
           path: transcripts/
           if-no-files-found: ignore
+          retention-days: 30
 
       - name: Push transcript SRT to Archive.org
         if: success() && matrix.upload_success == 'true'
@@ -289,6 +308,7 @@ jobs:
           name: vot-description-${{ matrix.engine }}
           path: transcripts/description.json
           if-no-files-found: ignore
+          retention-days: 30
 
       - name: Push Description to Archive.org
         if: success() && matrix.upload_success == 'true'

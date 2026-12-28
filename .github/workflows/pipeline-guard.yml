@@ -167,7 +167,7 @@ jobs:
           name: guard-transcript-${{ matrix.item_id }}
           path: transcripts/
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 30
 
       - name: Push Transcript to Archive.org
         if: matrix.action != 'skip'
@@ -308,7 +308,7 @@ jobs:
           name: guard-description-${{ matrix.item_id }}
           path: transcripts/description.json
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 30
 
       - name: Push Description to Archive.org
         if: matrix.action != 'skip'
