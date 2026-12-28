@@ -71,6 +71,8 @@
 
 ---
 
+<div align="justify">
+
 ## Fitur Utama
 Proyek ini menawarkan serangkaian fitur canggih yang dirancang untuk memberikan pengalaman yang mulus dan menarik bagi pengguna:
 
@@ -129,6 +131,8 @@ Untuk pertanyaan, saran, atau kolaborasi, jangan ragu untuk menghubungi kami di:
 **Email**: anandapradnyana68@gmail.com
 
 Kami senang mendengar dari Anda dan siap untuk berdiskusi tentang bagaimana kita dapat bersama-sama memajukan proyek ini!
+
+</div>
 
 ---
 <p align="center">
