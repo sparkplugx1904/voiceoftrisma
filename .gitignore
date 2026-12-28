@@ -77,7 +77,8 @@ package.json
 package-lock.json
 
 # --- Legacy & Workspace-Specific ---
-experimental/
+
+.experimental/
 main/mycpp/
 Project/
 TODO.md
