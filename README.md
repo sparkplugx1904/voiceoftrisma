@@ -10,7 +10,7 @@
   <em>"Voice of Trisma, radio online terbaik di Bali yang menghubungkan generasi masa kini dengan warisan sejarah SMA Negeri 3 Denpasar"</em>
 </p>
 
-<p align="left">
+<p align="justify">
   Selamat datang di proyek <strong>VOT-Radio
    Denpasar</strong>, sebuah inisiatif inovatif yang bertujuan untuk mengabadikan siaran radio sebagai bagian integral dari sejarah Trisma atau SMA Negeri 3 Denpasar. Dengan semangat antusiasme dan dedikasi, kami menyediakan sistem arsip digital yang memungkinkan warga Trisma dan pendengar setia untuk menjelajahi kembali momen-momen berharga dari masa lalu. Proyek ini tidak hanya menyimpan rekaman untuk referensi dan dokumentasi, tetapi juga membuka pintu bagi generasi mendatang untuk menghargai warisan budaya dan pendidikan yang kaya.
 </p>
