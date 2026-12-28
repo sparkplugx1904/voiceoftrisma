@@ -31,8 +31,8 @@ WITA_OFFSET = datetime.timedelta(hours=8)
 WITA_TZ = datetime.timezone(WITA_OFFSET)
 
 # Kredensial Archive.org & Stream URL
-IA_ACCESS_KEY = os.environ.get("IA_ACCESS_KEY") or os.environ.get("MY_ACCESS_KEY")
-IA_SECRET_KEY = os.environ.get("IA_SECRET_KEY") or os.environ.get("MY_SECRET_KEY")
+IA_ACCESS_KEY = os.environ.get("IA_ACCESS_KEY")
+IA_SECRET_KEY = os.environ.get("IA_SECRET_KEY")
 STREAM_URL = os.environ.get("STREAM_URL") or "http://i.klikhost.com:8502/stream"
 
 # File statistik siaran

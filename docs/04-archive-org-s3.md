@@ -20,9 +20,11 @@ Kedua variabel ini otomatis dimuat dari berkas root `.ENV` saat lokal atau dari 
 
 Setiap sesi rekaman dibuatkan satu "Item" terpisah di Archive.org dengan konvensi penamaan berbasis waktu WITA:
 
-$$\text{Item ID} = \texttt{vot-denpasar-YYYYMMDD-HHMMSS}$$
+$$\text{Item ID} = \texttt{vot-denpasar-YYYYMMDD-HHMMSS-0}$$
 
-*Contoh:* `vot-denpasar-20261027-183000`
+*Contoh:* `vot-denpasar-20261027-183000-0` (engine v1) dan `vot-denpasar-20261027-183000-1` (engine v2)
+
+Suffix `-0` / `-1` menjamin dua runner yang selesai pada detik yang sama tidak pernah membuat item/berkas transkrip yang saling menimpa. Regex web player tetap membaca `YYYYMMDD-HHMMSS` dari identifier.
 
 ### Daftar Berkas di Dalam Satu Item:
 1. `VOT-Denpasar_DD-MM-YY.mp3` — Berkas rekaman audio siaran utuh.
@@ -34,18 +36,28 @@ $$\text{Item ID} = \texttt{vot-denpasar-YYYYMMDD-HHMMSS}$$
 
 ---
 
-## 🔄 Modul Pengunggah: `main/core/uploader.py` & `main/archive.py`
+## 🔄 Modul Pengunggah: `main/core/uploader.py`, `main/upload_recordings.py` & `main/archive.py`
 
-* **`uploader.py`**: Digunakan langsung oleh mesin perekam (`record_v1.py` dan `record_v2.py`) segera setelah rekaman selesai.
-* **`archive.py`**: Digunakan untuk menyuntikkan transkrip dan deskripsi yang selesai diproses ke dalam Item yang sudah ada sebelumnya di Archive.org.
+* **`uploader.py`**: Helper inti upload Archive.org (identifier WITA, pre-flight `s3_is_overloaded`, retry 503 SlowDown via `retries`/`retries_sleep` library, metadata rekaman). Dipakai oleh recorder untuk penggunaan lokal dan oleh runner merger.
+* **`upload_recordings.py`**: Entrypoint runner **merger serial**. Menerima artifact rekaman v1/v2, mengurutkan engine `0` lalu `1`, memberi jeda senyap 10 detik, lalu mengunggah satu per satu ke Archive.org. Upload kedua baru dimulai setelah upload pertama selesai/gagal.
+* **`archive.py`**: Menyuntikkan transkrip dan deskripsi ke item Archive.org yang sudah ada, dengan retry 503 SlowDown dan fail-fast (`sys.exit(1)`) jika gagal.
+
+### Alur Upload di GitHub Actions
+1. Dua job `record` (engine v1 & v2) berjalan paralel. Masing-masing menjalankan recorder dengan `--no-upload`, menulis `recordings/recording_metadata.json`, mengunggah artifact audio, lalu langsung mencadangkan audio + `stats.json` ke Hugging Face (`main/backup.py --upload-local`).
+2. Satu job `upload_archive` mengunduh kedua artifact, lalu menjalankan `main/upload_recordings.py` yang mengunggah keduanya ke Archive.org secara serial. Job ini melakukan pre-flight check antrean global Archive.org; jika overload, menunggu hingga batas waktu lalu menyerahkan fallback ke Hugging Face.
+3. Job `transcribe` memakai URL Archive.org jika upload sukses; jika tidak, memakai URL Hugging Face (`records/{identifier}/{filename}`). `transcribe.py --fallback-url` juga mencoba Hugging Face jika unduhan Archive.org gagal di tengah jalan.
+4. Hasil transkripsi & deskripsi dicadangkan ke Hugging Face selalu, dan ke Archive.org hanya jika item Archive.org berhasil dibuat.
 
 ### Ekspor ke Lingkungan CI/CD:
-Setelah upload berhasil, fungsi `write_env_variables()` menuliskan identifier ke berkas `$GITHUB_ENV`:
-```bash
-ARCHIVE_URL=https://archive.org/download/vot-denpasar-20261027-183000/VOT-Denpasar_27-10-26.mp3
-ITEM_ID=vot-denpasar-20261027-183000
+Setelah upload berhasil, `write_env_variables()` menuliskan identifier ke `$GITHUB_ENV` hanya jika nilainya valid (tidak pernah menulis string `"None"`). Metadata utama antar-job memakai `$GITHUB_OUTPUT` dan artifact `recording_metadata.json`:
+```json
+{
+  "item_id": "vot-denpasar-20261027-183000-0",
+  "filename": "VOT-Denpasar_27-10-26-0.mp3",
+  "file": "recordings/VOT-Denpasar_27-10-26-0.mp3",
+  "engine": "0"
+}
 ```
-Variabel ini kemudian ditangkap oleh tahap (*job*) transkripsi berikutnya di GitHub Actions.
 
 ---
 
@@ -76,18 +88,26 @@ Pipeline Guard memastikan katalog siaran VOT di website selalu memiliki data tra
 
 ---
 
-## 🗄️ Auto-Backup ke Hugging Face Dataset (`main/backup.py` & `auto-backup.yml`)
+## 🗄️ Backup & Fallback Hugging Face Dataset (`main/backup.py` & `auto-backup.yml`)
 
-Untuk replikasi data dan redundansi pengarsipan sekunder di luar Archive.org, sistem menyediakan pipeline pencadangan otomatis ke **Hugging Face Hub Dataset**:
+Untuk redundansi sekunder di luar Archive.org, sistem menyediakan dua jalur ke **Hugging Face Hub Dataset**:
 - **Dataset Tujuan**: [`Sparkplugx1904/voiceoftrisma`](https://huggingface.co/datasets/Sparkplugx1904/voiceoftrisma)
-- **Struktur Penyimpanan**: `records/{identifier}/*` (seluruh berkas: audio, transkrip SRT/TXT/JSON, deskripsi, SQLite, torrent, XML).
-- **Mekanisme**:
-  - Mengunduh berkas secara paralel per batch (default: 100 identifier).
-  - Mengunggah ke Hugging Face via `huggingface_hub` API per batch.
+- **Struktur Penyimpanan**: `records/{identifier}/*` (audio, transkrip SRT/TXT/JSON, deskripsi, SQLite, torrent, XML).
+- **Jalur 1 — Backup langsung per runner (`--upload-local`)**:
+  - Runner perekaman v1/v2 langsung mengunggah audio + `stats.json` begitu rekaman selesai.
+  - Runner transkripsi mengunggah `transcripts/` (`transcript.srt`, `transcript.txt`, `transcript.json`).
+  - Runner deskripsi mengunggah `transcripts/description.json`.
+  - Berkas besar diunggah langsung via `HfApi.create_commit` (tanpa salin file sementara).
+- **Jalur 2 — Rekonsiliasi mingguan (`auto-backup.yml`)**:
+  - Mengunduh item Archive.org yang belum lengkap di Hugging Face secara paralel per batch (default: 100 identifier).
+  - Identifier dianggap sudah tercadang hanya jika memiliki audio + `transcript.srt` + `description.json`; yang belum lengkap akan disinkronkan ulang.
   - Membersihkan ruang disk runner setelah setiap batch selesai.
-  - Bersifat idempoten (hanya mencadangkan identifier yang belum ada di Hugging Face).
 
 ```bash
-# Menjalankan backup lokal / manual
+# Backup lokal untuk 1 rekaman (dipakai runner CI)
+python main/backup.py --upload-local --identifier vot-denpasar-20261027-183000-0 \
+  --local-path recordings/VOT-Denpasar_27-10-26-0.mp3 --local-path recordings/stats.json
+
+# Rekonsiliasi massal dari Archive.org (mingguan/manual)
 python main/backup.py --batch-size 100
 ```

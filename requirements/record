@@ -2,3 +2,4 @@ requests
 urllib3
 internetarchive
 python-dotenv
+huggingface_hub>=0.23.0

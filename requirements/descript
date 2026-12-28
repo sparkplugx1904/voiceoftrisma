@@ -6,3 +6,4 @@ internetarchive
 python-dotenv
 google-genai
 pydantic
+huggingface_hub>=0.23.0

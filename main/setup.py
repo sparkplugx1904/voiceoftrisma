@@ -379,7 +379,10 @@ def setup_descript():
             print(f"\n❌  pip install gagal untuk {req}.")
             sys.exit(1)
     else:
-        deps = ["requests", "urllib3", "internetarchive", "python-dotenv", "google-genai", "pydantic"]
+        deps = [
+            "requests", "urllib3", "internetarchive", "python-dotenv",
+            "google-genai", "pydantic", "huggingface_hub>=0.23.0",
+        ]
         run([sys.executable, "-m", "pip", "install", *deps])
 
     # 3. Apt packages (aria2 untuk unduh model cepat, opsional jika belum ada)

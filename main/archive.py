@@ -1,22 +1,27 @@
+import json
 import os
 import sys
-import json
 from pathlib import Path
+
 from internetarchive import upload
-try:
-    from dotenv import load_dotenv
-    _ROOT_DIR = Path(__file__).resolve().parent.parent
-    for _candidate in [_ROOT_DIR / ".ENV", _ROOT_DIR / ".env", Path(".ENV"), Path(".env")]:
-        if _candidate.is_file():
-            load_dotenv(dotenv_path=_candidate)
-            break
-except ImportError:
-    pass
 
-def log(msg):
-    print(msg)
+_MAIN_DIR = Path(__file__).resolve().parent
+if str(_MAIN_DIR) not in sys.path:
+    sys.path.insert(0, str(_MAIN_DIR))
 
-def upload_transcripts_to_existing_item(folder_path, item_id, access_key, secret_key):
+from core.config import IA_ACCESS_KEY, IA_SECRET_KEY
+
+
+def log(msg: str):
+    print(msg, flush=True)
+
+
+def upload_transcripts_to_existing_item(
+    folder_path: str,
+    item_id: str,
+    access_key: str,
+    secret_key: str,
+) -> None:
     """
     Upload semua file dari folder_path ke item Archive.org yang sudah ada.
     folder_path : str -> path folder (misal 'transcripts/')
@@ -26,16 +31,20 @@ def upload_transcripts_to_existing_item(folder_path, item_id, access_key, secret
     """
     if not os.path.isdir(folder_path):
         log(f"[ ERROR ] Folder '{folder_path}' tidak ditemukan!")
-        return
+        sys.exit(1)
 
-    files_to_upload = [os.path.join(folder_path, f) for f in os.listdir(folder_path) if os.path.isfile(os.path.join(folder_path, f))]
+    files_to_upload = [
+        os.path.join(folder_path, f)
+        for f in os.listdir(folder_path)
+        if os.path.isfile(os.path.join(folder_path, f))
+    ]
     if not files_to_upload:
         log(f"[ WARNING ] Tidak ada file di '{folder_path}' untuk diupload.")
         return
 
     log(f"[ UPLOAD ] Mulai upload {len(files_to_upload)} file ke Archive.org item: {item_id}")
 
-    desc_text = 'Auto transcription and description added by Python script'
+    desc_text = "Auto transcription and description added by Python script"
     desc_json_path = os.path.join(folder_path, "description.json")
     if os.path.exists(desc_json_path):
         try:
@@ -51,12 +60,14 @@ def upload_transcripts_to_existing_item(folder_path, item_id, access_key, secret
             item_id,
             files=files_to_upload,
             metadata={
-                'subject': 'Description-Transcription',
-                'description': desc_text
+                "subject": "Description-Transcription",
+                "description": desc_text,
             },
             access_key=access_key,
             secret_key=secret_key,
-            verbose=True
+            verbose=True,
+            retries=5,
+            retries_sleep=30,
         )
 
         details_url = f"https://archive.org/details/{item_id}"
@@ -70,17 +81,11 @@ def upload_transcripts_to_existing_item(folder_path, item_id, access_key, secret
         log(f"[ ERROR ] Upload gagal: {e}")
         sys.exit(1)
 
-# ===============================
-# Contoh pemakaian
-# ===============================
-if __name__ == "__main__":
-    # Ambil key dari environment variable
-    IA_ACCESS_KEY = os.environ.get("IA_ACCESS_KEY") or os.environ.get("MY_ACCESS_KEY")
-    IA_SECRET_KEY = os.environ.get("IA_SECRET_KEY") or os.environ.get("MY_SECRET_KEY")
-    ITEM_ID = os.environ.get("ITEM_ID")  # ID dari GitHub Actions matrix
 
-    if not all([IA_ACCESS_KEY, IA_SECRET_KEY, ITEM_ID]):
+if __name__ == "__main__":
+    item_id = (os.environ.get("ITEM_ID") or "").strip()
+    if not all([IA_ACCESS_KEY, IA_SECRET_KEY, item_id]):
         log("[ ERROR ] Pastikan IA_ACCESS_KEY, IA_SECRET_KEY, dan ITEM_ID sudah di-set di environment.")
         sys.exit(1)
-    else:
-        upload_transcripts_to_existing_item("transcripts", ITEM_ID, IA_ACCESS_KEY, IA_SECRET_KEY)
+
+    upload_transcripts_to_existing_item("transcripts", item_id, IA_ACCESS_KEY, IA_SECRET_KEY)

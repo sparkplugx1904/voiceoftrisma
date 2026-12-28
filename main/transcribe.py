@@ -305,16 +305,26 @@ def get_archive_proxy_url(url: str) -> Optional[str]:
     return None
 
 
-def download_audio(url: str, output_path: Path):
+def download_audio(url: str, output_path: Path, fallback_url: Optional[str] = None):
     """
     Wrapper untuk mengunduh file audio siaran.
     Mengutamakan Cloudflare Worker proxy untuk mencegah blokir/502/throttling
     Archive.org dengan verifikasi Content-Length dan fallback URL langsung.
+    Jika semua kandidat gagal dan fallback_url diisi (misal Hugging Face), coba sumber cadangan.
     """
     log_info(f"Mengunduh audio siaran: {url}")
-    if not download_archive_file(url, output_path, min_size=5_000_000, is_text=False):
-        log_error("Gagal mengunduh audio siaran dari seluruh kandidat. Membatalkan.", exit_app=True)
-    log_success(f"Audio berhasil diunduh ke {output_path} ({output_path.stat().st_size / (1024 * 1024):.1f} MB)")
+    if download_archive_file(url, output_path, min_size=5_000_000, is_text=False):
+        log_success(f"Audio berhasil diunduh ke {output_path} ({output_path.stat().st_size / (1024 * 1024):.1f} MB)")
+        return
+
+    if fallback_url and fallback_url.strip() and fallback_url.strip() != url:
+        fallback_url = fallback_url.strip()
+        log_warn(f"Sumber utama gagal; mencoba fallback Hugging Face: {fallback_url}")
+        if download_archive_file(fallback_url, output_path, min_size=5_000_000, is_text=False):
+            log_success(f"Audio fallback berhasil diunduh ke {output_path} ({output_path.stat().st_size / (1024 * 1024):.1f} MB)")
+            return
+
+    log_error("Gagal mengunduh audio siaran dari seluruh kandidat. Membatalkan.", exit_app=True)
 
 def preprocess_audio(input_path: Path, ffmpeg_bin: Path) -> Path:
     """
@@ -608,6 +618,11 @@ def main():
         default=0,
         help="Maksimum token text context untuk whisper (default: 0 agar jendela 30 detik independen dan anti-looping)."
     )
+    parser.add_argument(
+        "--fallback-url",
+        default=os.environ.get("AUDIO_FALLBACK_URL", ""),
+        help="URL audio cadangan (mis. Hugging Face) jika sumber utama gagal diunduh."
+    )
     
     if len(sys.argv) == 1:
         parser.print_help(sys.stderr)
@@ -628,7 +643,7 @@ def main():
         
         # 2. Penentuan Path Audio Input
         if is_source_url:
-            download_audio(args.source, original_audio_path)
+            download_audio(args.source, original_audio_path, fallback_url=args.fallback_url)
             audio_path_to_process = original_audio_path
         else:
             log_info(f"Menggunakan file lokal: {args.source}")

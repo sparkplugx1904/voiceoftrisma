@@ -63,7 +63,9 @@ python main/record_v2.py [OPTIONS]
   1. Stream pipe ke FFmpeg ditutup secara teratur (*graceful close*).
   2. FFmpeg menyelesaikan penulisan header MP3 (*muxing*).
   3. Berkas rekaman diverifikasi.
-  4. Pengunggahan ke Archive.org dimulai.
+  4. Script menulis metadata rekaman (`recordings/recording_metadata.json`) berisi `item_id`, nama berkas, dan engine.
+  5. Di GitHub Actions, recorder dijalankan dengan `--no-upload`: runner langsung mencadangkan rekaman ke Hugging Face dan mengunggah artifact; upload ke Archive.org dilakukan terpisah secara serial oleh satu runner merger (`main/upload_recordings.py`).
+* Saat dijalankan lokal tanpa `--no-upload`, `record_v1.py`/`record_v2.py` tetap dapat mengunggah langsung ke Archive.org memakai `item_id` yang sama.
 
 ---
 

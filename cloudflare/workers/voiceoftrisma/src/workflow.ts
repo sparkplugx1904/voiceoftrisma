@@ -15,7 +15,7 @@ import { Env } from "./shared";
 
 const GITHUB_OWNER = "sparkplugx1904";
 const GITHUB_REPO = "voiceoftrisma";
-const RECORD_WORKFLOWS = ["main+transcript_v1.0.yml", "main+transcript_v2.0.yml"];
+const RECORD_WORKFLOWS = ["main.yml"];
 export async function triggerWorkflow(
 	workflow: string,
 	token: string,

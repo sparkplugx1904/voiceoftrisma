@@ -89,6 +89,16 @@ python main/descriptor.py transcripts/transcript.srt -o transcripts/description.
 python main/guard.py status --rows 5
 ```
 
+### F. Uji Coba Upload Serial & Fallback Hugging Face
+```bash
+# Backup lokal 1 rekaman ke Hugging Face (tanpa lewat Archive.org)
+python main/backup.py --upload-local --identifier vot-denpasar-contoh-0 \
+  --local-path recordings/VOT-Denpasar_contoh-0.mp3
+
+# Upload serial hasil artifact (dipakai runner merger di CI)
+python main/upload_recordings.py --incoming-dir incoming --github-output
+```
+
 ---
 
 ## ❓ 5. Panduan Pemecahan Masalah (Troubleshooting)
@@ -108,6 +118,13 @@ python main/guard.py status --rows 5
   from pathlib import Path
   sys.path.insert(0, str(Path(__file__).resolve().parent))
   ```
+
+### Kasus 4: `503 SlowDown — total_tasks_queued exceeds global_limit` dari Archive.org
+* **Penyebab**: Antrean tugas global server Archive.org S3 sedang penuh (bukan sekadar benturan identifier lokal). Upload 127MB yang diulang cepat justru menambah tekanan antrean.
+* **Penanganan di repositori ini**:
+  - `main/core/uploader.py` melakukan pre-flight `s3_is_overloaded` (check_limit) sebelum upload dan memakai retry 503 SlowDown bawaan `internetarchive` (`retries` + `retries_sleep`).
+  - Upload audio dipindahkan ke satu runner merger serial (`main/upload_recordings.py`) dengan jeda senyap 10 detik antar-upload.
+  - Setiap runner perekaman, transkripsi, dan deskripsi mencadangkan hasilnya ke Hugging Face; jika Archive.org gagal, pipeline tetap memakai audio dari Hugging Face dan tidak ada rekaman yang hilang.
 
 ---
 

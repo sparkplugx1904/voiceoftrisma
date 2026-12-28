@@ -209,7 +209,12 @@ def download_archive_file(
 
     for attempt in range(1, max_retries + 1):
         for candidate_url in candidates:
-            label = "Worker Proxy" if "workers.dev" in candidate_url else "Direct Archive.org"
+            if "workers.dev" in candidate_url:
+                label = "Worker Proxy"
+            elif "huggingface.co" in candidate_url:
+                label = "Hugging Face"
+            else:
+                label = "Direct Archive.org"
             log(f"[DOWNLOAD] Mengunduh [{label}] (Percobaan {attempt}/{max_retries}): {candidate_url}")
 
             if is_text:

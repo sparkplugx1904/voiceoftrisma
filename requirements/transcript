@@ -8,3 +8,4 @@ scipy
 free-proxy
 pydantic
 internetarchive
+huggingface_hub>=0.23.0

@@ -26,7 +26,12 @@ import core.proxy as proxy_module
 from core.timing import (
     wait_for_stream, make_base_no_ext, parse_start_time, wait_until_start_time
 )
-from core.uploader import upload_to_archive, write_env_variables
+from core.uploader import (
+    make_archive_identifier,
+    upload_to_archive,
+    write_env_variables,
+    write_recording_metadata,
+)
 
 ARGS = None
 
@@ -199,6 +204,10 @@ def run_ffmpeg(url, suffix="", position=0, no_upload=False):
         return
 
     log(f"[UPLOAD-PREP] Siap upload: {filename}")
+    engine = (ARGS.suffix.strip() if ARGS and ARGS.suffix else "")
+    item_id = make_archive_identifier(engine)
+    write_recording_metadata(item_id, filename, engine)
+    log(f"[ITEM] ID rencana: {item_id}")
 
     if no_upload:
         log(f"[SKIP] Mode tanpa upload aktif. File tersimpan di {filename}")
@@ -210,17 +219,19 @@ def run_ffmpeg(url, suffix="", position=0, no_upload=False):
         time.sleep(delay)
     time.sleep(10)
 
-    archive_url, item_id = upload_to_archive(
+    archive_url, uploaded_id = upload_to_archive(
         filename,
         access_key=getattr(ARGS, "archive_access", None),
-        secret_key=getattr(ARGS, "archive_secret", None)
+        secret_key=getattr(ARGS, "archive_secret", None),
+        identifier=item_id,
     )
 
-    if archive_url and item_id:
+    if archive_url and uploaded_id:
         log(f"[ARCHIVE] File tersedia di {archive_url}")
-        write_env_variables(archive_url, item_id)
+        write_env_variables(archive_url, uploaded_id)
     else:
-        write_env_variables("None", "None")
+        log("[ERROR] Upload ke Archive.org gagal. Pipeline dihentikan.")
+        sys.exit(1)
 
 
 def main_recording():

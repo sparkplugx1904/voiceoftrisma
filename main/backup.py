@@ -30,12 +30,21 @@ if str(_MAIN_DIR) not in sys.path:
 # Muat variabel .ENV root
 try:
     from core.config import ROOT_DIR, USER_AGENT
+    from core.huggingface import DEFAULT_HF_REPO_ID, sanitize_token, upload_files_to_hf
 except ImportError:
     try:
         from main.core.config import ROOT_DIR, USER_AGENT
+        from main.core.huggingface import DEFAULT_HF_REPO_ID, sanitize_token, upload_files_to_hf
     except ImportError:
         ROOT_DIR = Path(__file__).resolve().parent.parent
         USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+        DEFAULT_HF_REPO_ID = "Sparkplugx1904/voiceoftrisma"
+
+        def sanitize_token(raw_token: Optional[str]) -> str:
+            return raw_token.strip().strip("'\"").strip() if raw_token else ""
+
+        def upload_files_to_hf(*args, **kwargs) -> bool:
+            return False
 
 # Load .ENV jika ada
 try:
@@ -59,7 +68,9 @@ except ImportError:
     print("[FATAL] Pustaka 'huggingface_hub' belum terpasang. Jalankan 'pip install huggingface_hub'.", file=sys.stderr)
     sys.exit(1)
 
-DEFAULT_REPO_ID = "Sparkplugx1904/voiceoftrisma"
+DEFAULT_REPO_ID = DEFAULT_HF_REPO_ID
+REQUIRED_HF_FILES = ("transcript.srt", "description.json")
+AUDIO_FILE_EXTENSIONS = (".mp3", ".aac", ".ogg", ".opus", ".wav", ".bin")
 ARCHIVE_SEARCH_URL = (
     "https://archive.org/advancedsearch.php?"
     "q=identifier:vot-denpasar-*&fl[]=identifier,publicdate"
@@ -127,21 +138,73 @@ def get_archive_files_for_identifier(identifier: str, retries: int = 3) -> List[
 
 
 def get_existing_hf_identifiers(api: HfApi, repo_id: str) -> Set[str]:
-    """Mengambil daftar identifier yang sudah ada di Hugging Face dataset (folder records/)."""
+    """Ambil identifier yang arsipnya LENGKAP di Hugging Face (audio + transkrip + deskripsi)."""
     log(f"Memeriksa arsip yang sudah ada di Hugging Face dataset '{repo_id}'...")
     try:
         files = api.list_repo_files(repo_id=repo_id, repo_type="dataset")
-        existing: Set[str] = set()
+        files_by_identifier: Dict[str, Set[str]] = {}
         for f in files:
-            if f.startswith("records/"):
-                parts = f.split("/")
-                if len(parts) >= 2 and parts[1]:
-                    existing.add(parts[1])
-        log(f"Ditemukan {len(existing)} identifier yang sudah tersimpan di Hugging Face.")
+            if not f.startswith("records/"):
+                continue
+            parts = f.split("/", 2)
+            if len(parts) < 3 or not parts[1]:
+                continue
+            filename = parts[2].split("/")[-1].lower()
+            files_by_identifier.setdefault(parts[1], set()).add(filename)
+
+        existing: Set[str] = set()
+        incomplete = 0
+        for identifier, names in files_by_identifier.items():
+            has_audio = any(n.endswith(AUDIO_FILE_EXTENSIONS) for n in names)
+            has_required = all(req in names for req in REQUIRED_HF_FILES)
+            if has_audio and has_required:
+                existing.add(identifier)
+            else:
+                incomplete += 1
+
+        log(
+            f"Ditemukan {len(existing)} identifier lengkap dan {incomplete} belum lengkap "
+            "di Hugging Face (yang belum lengkap akan disinkronkan ulang dari Archive.org)."
+        )
         return existing
     except Exception as e:
         log(f"[INFO] Belum dapat membaca struktur records/ di HF ({e}), menganggap kosong.")
         return set()
+
+
+def collect_local_files(paths: List[str]) -> Dict[str, str]:
+    """Kumpulkan mapping {nama_di_repo: path_lokal} dari file/folder lokal."""
+    result: Dict[str, str] = {}
+    ignored_names = {"recording_metadata.json"}
+
+    for raw_path in paths:
+        p = Path(raw_path)
+        if p.is_dir():
+            for f in sorted(p.rglob("*")):
+                if not f.is_file() or f.name.endswith(".tmp") or f.name in ignored_names:
+                    continue
+                try:
+                    if f.stat().st_size == 0:
+                        log(f"[WARN] Berkas kosong dilewati: {f}")
+                        continue
+                except OSError:
+                    continue
+                rel = f.relative_to(p).as_posix()
+                result[rel] = str(f)
+        elif p.is_file():
+            if p.name.endswith(".tmp") or p.name in ignored_names:
+                continue
+            try:
+                if p.stat().st_size == 0:
+                    log(f"[WARN] Berkas kosong dilewati: {p}")
+                    continue
+            except OSError:
+                continue
+            result[p.name] = str(p)
+        else:
+            log(f"[WARN] Path lokal tidak ditemukan: {raw_path}")
+
+    return result
 
 
 def download_single_file(
@@ -423,7 +486,18 @@ def main():
     parser.add_argument(
         "--identifier",
         default=None,
-        help="Identifier tunggal spesifik jika hanya ingin mem-backup 1 rekaman tertentu.",
+        help="Identifier Archive.org (mode sync) atau identifier tujuan (mode --upload-local).",
+    )
+    parser.add_argument(
+        "--upload-local",
+        action="store_true",
+        help="Unggah berkas lokal langsung ke Hugging Face (tanpa mengambil dari Archive.org).",
+    )
+    parser.add_argument(
+        "--local-path",
+        action="append",
+        default=[],
+        help="Path file atau folder lokal untuk --upload-local (bisa diulang).",
     )
     parser.add_argument(
         "--force",
@@ -444,8 +518,7 @@ def main():
     args = parser.parse_args()
 
     # Validasi & sanitasi token HF (bersihkan whitespace, \r, \n, dan tanda kutip)
-    raw_token = args.token or os.environ.get("HUGGINGFACE_TOKEN", "")
-    token = raw_token.strip().strip("'\"").strip() if raw_token else ""
+    token = sanitize_token(args.token or os.environ.get("HUGGINGFACE_TOKEN", ""))
     if not token:
         log("[FATAL] HUGGINGFACE_TOKEN tidak ditemukan di argumen maupun environment variable!")
         sys.exit(1)
@@ -460,6 +533,32 @@ def main():
     except Exception as e:
         log(f"[FATAL] Gagal autentikasi ke Hugging Face dengan token yang diberikan: {e}")
         sys.exit(1)
+
+    # Mode unggah lokal langsung (dipakai runner perekaman / transkripsi / deskripsi)
+    if args.upload_local:
+        identifier = (args.identifier or "").strip()
+        if not identifier:
+            log("[FATAL] --upload-local membutuhkan --identifier.")
+            sys.exit(1)
+        if not args.local_path:
+            log("[FATAL] --upload-local membutuhkan minimal satu --local-path.")
+            sys.exit(1)
+
+        local_files = collect_local_files(args.local_path)
+        if not local_files:
+            log("[FATAL] Tidak ada berkas lokal valid untuk diunggah ke Hugging Face.")
+            sys.exit(1)
+
+        ok = upload_files_to_hf(
+            identifier=identifier,
+            files=local_files,
+            token=token,
+            repo_id=args.repo_id,
+            api=api,
+            retries=3,
+            retry_sleep=10,
+        )
+        sys.exit(0 if ok else 1)
 
     # 1. Dapatkan daftar identifier
     if args.identifier:

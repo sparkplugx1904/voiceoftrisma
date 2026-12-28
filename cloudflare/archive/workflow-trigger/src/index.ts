@@ -1,6 +1,6 @@
 const GITHUB_OWNER = "sparkplugx1904";
 const GITHUB_REPO = "voiceoftrisma";
-const WORKFLOWS = ["main+transcript_v1.0.yml", "main+transcript_v2.0.yml"];
+const WORKFLOWS = ["main.yml"];
 
 async function triggerWorkflow(workflow: string, token: string): Promise<{ workflow: string; status: number; ok: boolean }> {
 	const url = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/actions/workflows/${encodeURIComponent(workflow)}/dispatches`;
